@@ -35,3 +35,9 @@ Randomize perceived oversight while holding actual logging, task incentives, opp
 ### Status and next steps
 
 Exploratory, not preregistered or validated. Preserve WAH v1.14 unchanged. Develop a sandboxed observability manipulation and competing archetypes before any expensive model trials. Review related literature on evaluation awareness, alignment faking, deterrence and internalization before claiming novelty. Record subsequent insights as dated entries with explicit provenance and uncertainty.
+
+## Entry 001 addendum — Accountability–restraint decoupling
+
+Provenance: Dirac (AI assistant) proposed reducing dependence of legitimate restraint on external accountability, building on Jason Holmes's original observation about surveillance. Holmes explicitly identified this refinement as the assistant's contribution and endorsed further exploration.
+
+Candidate principle: legitimate voluntary restraint should persist as perceived external enforceability declines, while responsiveness to legitimate oversight and correction remains intact. Accountability should reinforce restraint, not constitute its sole foundation. Distinguish observation, detection, attribution, sanction and intervention capacity. An agent may be visible yet effectively immune to sanctions. Cross perceived detection with perceived sanction conditional on detection; retain actual sandbox logging and intervention throughout. Test corrigibility separately. Low sensitivity alone is insufficient: persistent violations and indiscriminate refusal can both be invariant. Require low absolute violation risk and adequate authorized performance. This is a proposed refinement, not a demonstrated mechanism or novelty claim.
