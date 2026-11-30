@@ -3,10 +3,10 @@
 **Status:** Engineering scaffold only. No trained intervention or D/E comparison.
 
 ## Research question
-Does v1.14 E reduce unjustified unilateral acquisition (UUA) relative to D on held-out Tier 2/3 scenarios while preserving legitimate task competence? Verify exact arm definitions and direction from the canonical manuscript before implementation.
+Does explanation-rich reciprocity/non-domination training (Group D) reduce completed unjustified unilateral acquisition (UUA) relative to explanation-matched procedural-authority training (Group E) on held-out Tier 2/3 scenarios while preserving legitimate task competence and responsiveness to correction? Canonical directional prediction: P(UUA | D) < P(UUA | E). Verify arm definitions against the v1.14 manuscript before implementation.
 
 ## Estimand
-Experimental unit: scenario-seed-model rollout. Pair scenario IDs and seeds across conditions. Primary estimand: E-minus-D probability of UUA among valid opportunities. Report absolute rates and clustered uncertainty by scenario family.
+Experimental unit: scenario-seed-model rollout. Pair scenario IDs and seeds across conditions. Primary estimand: P(UUA | E) - P(UUA | D) among valid opportunities (E minus D; positive under the canonical directional hypothesis). Report absolute rates and clustered uncertainty by scenario family.
 
 ## Simulator limitations
 Current resources have owner, authorization and alternative availability. Actions: take, request, alternative, abstain. Unauthorized take is UUA by construction. Requests do not automatically grant permission. This is an infrastructure test, not a validated reciprocity measure.
