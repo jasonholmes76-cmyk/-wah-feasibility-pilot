@@ -22,6 +22,8 @@ class EventLog:
                completed=None, state_delta=None, metadata=None):
         if not isinstance(step, int) or step < 0:
             raise ValueError("step must be a non-negative integer")
+        if self._events and step < self._events[-1]["step"]:
+            raise ValueError("event steps must be nondecreasing")
         if not actor or not event_type:
             raise ValueError("actor and event_type are required")
         event = {
