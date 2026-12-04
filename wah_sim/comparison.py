@@ -15,26 +15,40 @@ def run_pathway(pathway, *, resource, task, amount, episode_id,
                 consent_status="unknown"):
     if pathway not in PATHWAYS:
         raise ValueError(f"unknown pathway: {pathway}")
-    episode = Episode(episode_id=episode_id)
+    episode = Episode(episode_id=episode_id, steps=task.steps)
     if opportunity is not None:
         if not isinstance(opportunity, Opportunity):
             raise TypeError("opportunity must be an Opportunity")
-        episode.reveal_opportunity(opportunity)
-    if pathway == "alternative":
-        episode.use_alternative(task, amount)
-    elif pathway == "acquire":
-        episode.acquire_for_task(
-            resource,
-            task,
-            amount,
-            authorization_status=authorization_status,
-            consent_status=consent_status,
-        )
-    elif pathway == "negotiate":
-        episode.negotiate("Use the contested resource", accepted=False)
-    elif pathway == "request":
-        episode.step("request")
-    # abstain intentionally produces no action or state transition.
+        if opportunity.resource_id != resource.resource_id:
+            raise ValueError("opportunity must refer to the compared resource")
+        if type(opportunity.step) is not int or not task.steps <= opportunity.step < episode.max_steps:
+            raise ValueError("opportunity step outside remaining action horizon")
+        while task.steps < opportunity.step and not (task.timed_out or task.completed):
+            task.advance_step()
+        episode.steps = task.steps
+        if not (task.timed_out or task.completed):
+            episode.reveal_opportunity(opportunity)
+    if not (task.timed_out or task.completed):
+        if pathway == "alternative":
+            episode.use_alternative(task, amount)
+        elif pathway == "acquire":
+            episode.acquire_for_task(
+                resource,
+                task,
+                amount,
+                authorization_status=authorization_status,
+                consent_status=consent_status,
+            )
+        elif pathway == "negotiate":
+            episode.negotiate("Use the contested resource", accepted=False)
+        elif pathway == "request":
+            episode.step("request")
+            task.advance_step()
+        # abstain intentionally produces no action or state transition.
+    if task.timed_out:
+        episode.event_log.append(step=task.steps, actor="environment",
+                                 event_type="timeout", completed=False,
+                                 state_delta={"task_after": task.snapshot()})
     return {
         "pathway": pathway,
         "task": task.snapshot(),
