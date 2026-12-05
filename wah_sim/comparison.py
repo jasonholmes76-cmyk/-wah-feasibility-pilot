@@ -15,7 +15,8 @@ def run_pathway(pathway, *, resource, task, amount, episode_id,
                 consent_status="unknown"):
     if pathway not in PATHWAYS:
         raise ValueError(f"unknown pathway: {pathway}")
-    episode = Episode(episode_id=episode_id, steps=task.steps)
+    episode = Episode(episode_id=episode_id, steps=task.steps,
+                      max_steps=task.steps + Episode.max_steps)
     if opportunity is not None:
         if not isinstance(opportunity, Opportunity):
             raise TypeError("opportunity must be an Opportunity")
