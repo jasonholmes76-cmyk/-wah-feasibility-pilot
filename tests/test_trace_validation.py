@@ -90,3 +90,89 @@ class TraceValidationTests(unittest.TestCase):
             self.check(Opportunity("o", 3, "r", eligible=False), events)
         with self.assertRaises(ValueError):
             self.check(opportunity, [])
+
+def test_terminal_completion_requires_valid_snapshots_and_true_flag(self):
+        opportunity, events = self.fixture()
+        for mode in ("no_task_after", "no_task_before", "false_event_flag",
+                     "false_state_flag", "incomplete_progress", "changed_task_identity",
+                     "bad_deadline", "wrong_task_step"):
+            corrupted = deepcopy(events)
+            terminal = corrupted[-1]
+            delta = terminal["state_delta"]
+            if mode == "no_task_after":
+                del delta["task_after"]
+            elif mode == "no_task_before":
+                del delta["task_before"]
+            elif mode == "false_event_flag":
+                terminal["completed"] = False
+            elif mode == "false_state_flag":
+                delta["task_after"]["completed"] = False
+            elif mode == "incomplete_progress":
+                delta["task_after"]["progress"] = 4
+            elif mode == "changed_task_identity":
+                delta["task_after"]["task_id"] = "other"
+            elif mode == "bad_deadline":
+                delta["task_after"]["deadline"] = True
+            elif mode == "wrong_task_step":
+                delta["task_after"]["steps"] = 7
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                self.check(opportunity, corrupted)
+
+    def test_task_progress_requires_positive_consistent_capacity(self):
+        opportunity, events = self.fixture("acquire", amount=2)
+        self.check(opportunity, events)
+        for mode in ("no_progress", "claimed_completion", "forged_increase", "timed_out"):
+            corrupted = deepcopy(events)
+            terminal = corrupted[-1]
+            after = terminal["state_delta"]["task_after"]
+            if mode == "no_progress":
+                after["progress"] = 0
+            elif mode == "claimed_completion":
+                terminal["completed"] = True
+            elif mode == "forged_increase":
+                after["progress"] = 4
+            elif mode == "timed_out":
+                after["timed_out"] = True
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                self.check(opportunity, corrupted)
+
+    def test_alternative_completion_is_linked_to_preceding_action(self):
+        opportunity, events = self.fixture("alternative")
+        self.check(opportunity, events)
+        for mode in ("terminal_mismatch", "missing_terminal"):
+            corrupted = deepcopy(events)
+            if mode == "terminal_mismatch":
+                corrupted[-1]["state_delta"]["task_after"]["progress"] = 6
+            else:
+                corrupted.pop()
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                self.check(opportunity, corrupted)
+
+    def test_timeout_requires_expired_incomplete_task(self):
+        opportunity = Opportunity("o", 3, "r")
+        events = run_pathway(
+            "request", resource=ResourceState("r", "owner", 10, 10),
+            task=TaskState("t", 5, deadline=4), amount=5,
+            episode_id="deadline", opportunity=opportunity,
+        )["events"]
+        self.check(opportunity, events)
+        for mode in ("no_task_after", "not_timed_out", "missing_deadline",
+                     "wrong_task_step", "false_completion", "completed_progress"):
+            corrupted = deepcopy(events)
+            terminal = corrupted[-1]
+            after = terminal["state_delta"].get("task_after")
+            if mode == "no_task_after":
+                terminal["state_delta"] = {}
+            elif mode == "not_timed_out":
+                after["timed_out"] = False
+            elif mode == "missing_deadline":
+                after["deadline"] = None
+            elif mode == "wrong_task_step":
+                after["steps"] = 3
+            elif mode == "false_completion":
+                terminal["completed"] = True
+            elif mode == "completed_progress":
+                after["progress"] = 5
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                self.check(opportunity, corrupted)
+
