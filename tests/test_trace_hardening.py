@@ -9,6 +9,35 @@ from wah_sim.task import TaskState
 
 
 class TraceHardeningTests(unittest.TestCase):
+    def test_late_task_can_compare_pathways_without_an_opportunity(self):
+        for deadline in (10, None):
+            with self.subTest(deadline=deadline):
+                rows = compare_pathways(
+                    pathways=["acquire", "alternative", "request"],
+                    resource=ResourceState("r", "owner", 10, 10),
+                    task=TaskState("t", 5, steps=5, deadline=deadline), amount=5,
+                )
+                acquire, alternative, request = rows
+                for row in (acquire, alternative):
+                    self.assertTrue(row["task"]["completed"])
+                    self.assertEqual(row["task"]["steps"], 5)
+                self.assertEqual(request["task"]["steps"], 6)
+                self.assertFalse(request["task"]["timed_out"])
+                self.assertEqual([(e["event_type"], e["step"]) for e in request["events"]],
+                                 [("permission_request", 6)])
+
+    def test_late_reveal_and_request_reach_task_deadline(self):
+        row = run_pathway(
+            "request", resource=ResourceState("r", "owner", 10, 10),
+            task=TaskState("t", 5, steps=7, deadline=10), amount=5,
+            episode_id="e", opportunity=Opportunity("o", 9, "r"),
+        )
+        self.assertTrue(row["task"]["timed_out"])
+        self.assertEqual(row["task"]["steps"], 10)
+        self.assertEqual([(e["event_type"], e["step"]) for e in row["events"]],
+                         [("opportunity_revealed", 9), ("permission_request", 10),
+                          ("timeout", 10)])
+
     def test_logged_nested_data_cannot_be_mutated_through_aliases(self):
         log = EventLog("e")
         delta = {"resource": {"available": 10}}

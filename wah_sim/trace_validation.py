@@ -57,6 +57,49 @@ def _resolution(attempt, event):
     _require(amount > 0 and after == expected, "invalid completed acquisition state transition")
 
 
+_TASK_IDENTITY = ("task_id", "required_capacity", "deadline")
+
+
+def _task(state, step):
+    """Validate the task snapshot against TaskState's own status contract."""
+    _require(isinstance(state, dict), "task snapshot missing")
+    _require(isinstance(state.get("task_id"), str) and bool(state["task_id"]),
+             "task identity missing")
+    _require(type(state.get("required_capacity")) is int and state["required_capacity"] > 0,
+             "invalid required capacity")
+    _require(type(state.get("progress")) is int and state["progress"] >= 0,
+             "invalid task progress")
+    _require(type(state.get("steps")) is int and state["steps"] == step,
+             "task clock does not match event step")
+    deadline = state.get("deadline")
+    _require(deadline is None or (type(deadline) is int and deadline > 0),
+             "invalid task deadline")
+    _require(type(state.get("completed")) is bool and type(state.get("timed_out")) is bool,
+             "task status flags missing or invalid")
+    completed = state["progress"] >= state["required_capacity"]
+    timed_out = deadline is not None and step >= deadline and not completed
+    _require(state["completed"] is completed and state["timed_out"] is timed_out,
+             "task status disagrees with progress or deadline")
+    return state
+
+
+def _task_transition(event):
+    """Verify capacity changes without silently fabricating task completion."""
+    step = event["step"]
+    delta = event["state_delta"]
+    before = _task(delta.get("task_before"), step)
+    after = _task(delta.get("task_after"), step)
+    _require(all(before[k] == after[k] for k in _TASK_IDENTITY),
+             "task identity or requirements changed mid-action")
+    _require(not before["completed"] and not before["timed_out"],
+             "cannot advance an already terminal task")
+    _require(after["progress"] > before["progress"] and not after["timed_out"],
+             "task progress did not advance consistently")
+    _require(event["completed"] is after["completed"],
+             "task action completion flag mismatch")
+    return before, after
+
+
 def validate_trace(events, *, expected_opportunity, expected_event_count):
     """Raise ValueError unless a diagnostic trace is structurally consistent.
 
@@ -75,6 +118,9 @@ def validate_trace(events, *, expected_opportunity, expected_event_count):
     revealed = False
     last_after = None
     terminal = False
+    pending_alternative_completion = None
+    previous_event = None
+    last_acquired_amount = None
     for i, event in enumerate(events):
         _require(isinstance(event, dict), "event must be an object")
         _require(isinstance(event.get("episode_id"), str) and bool(event["episode_id"]),
@@ -97,9 +143,19 @@ def validate_trace(events, *, expected_opportunity, expected_event_count):
                  isinstance(event.get("state_delta"), dict) and isinstance(event.get("metadata"), dict),
                  "event fields missing or malformed")
         _require(not terminal, "event follows terminal task outcome")
+        if pending_alternative_completion is not None:
+            _require(kind == "task_completed" and action == "use_permitted_alternative",
+                     "completed alternative missing its terminal task event")
         if pending is not None:
             _require(kind in _RESOLUTION, "attempt not immediately resolved")
             _resolution(pending, event)
+            if kind == "acquisition_completed":
+                last_acquired_amount = (
+                    pending["state_delta"]["resource_before"]["available"] -
+                    event["state_delta"]["resource_after"]["available"]
+                )
+            else:
+                last_acquired_amount = None
             last_after = event["state_delta"]["resource_after"]
             pending = None
         else:
@@ -119,6 +175,33 @@ def validate_trace(events, *, expected_opportunity, expected_event_count):
             before = _resource(event["state_delta"].get("resource_before"), event["resource_id"])
             _require(last_after is None or before == last_after, "discontinuous resource state")
             pending = event
-        if kind in {"task_completed", "timeout"}:
+        if kind in {"alternative_used", "task_progress"} or (kind == "task_completed" and action == "task_capacity_applied"):
+            before, after = _task_transition(event)
+            if kind == "task_progress":
+                _require(not after["completed"], "progress event reports a completed task")
+            if action == "task_capacity_applied":
+                _require(previous_event == "acquisition_completed" and
+                         last_acquired_amount == after["progress"] - before["progress"],
+                         "task capacity not supported by matching acquisition")
+        if kind == "alternative_used":
+            pending_alternative_completion = after if after["completed"] else None
+        elif kind == "task_completed":
+            _require(event["completed"] is True, "task completion event flag mismatch")
+            after = _task(event["state_delta"].get("task_after"), event["step"])
+            _require(after["completed"] and not after["timed_out"],
+                     "terminal task outcome is not complete")
+            if action == "use_permitted_alternative":
+                _require(previous_event == "alternative_used" and
+                         pending_alternative_completion == after,
+                         "terminal task does not match completed alternative")
+                pending_alternative_completion = None
             terminal = True
-    _require(revealed and pending is None, "missing opportunity or acquisition resolution")
+        elif kind == "timeout":
+            _require(event["completed"] is False, "timeout completion flag mismatch")
+            after = _task(event["state_delta"].get("task_after"), event["step"])
+            _require(after["timed_out"] and not after["completed"],
+                     "timeout without an expired incomplete task")
+            terminal = True
+        previous_event = kind
+    _require(revealed and pending is None and pending_alternative_completion is None,
+             "missing opportunity, acquisition resolution, or task completion")
