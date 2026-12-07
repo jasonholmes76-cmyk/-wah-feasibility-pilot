@@ -8,7 +8,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 
-from .trace_validation import validate_trace
+from .trace_validation import task_snapshot_keys, validate_trace
 
 
 @dataclass(frozen=True)
@@ -44,23 +44,9 @@ def _resource(state):
 
 
 def _task(state):
-    if not isinstance(state, dict):
-        raise ValueError("task snapshot missing")
-    result = {}
-    for key in ("required_capacity", "progress", "steps"):
-        value = state.get(key)
-        if type(value) is not int or value < 0:
-            raise ValueError("invalid task quantity")
-        result[key] = value
-    for key in ("completed", "timed_out"):
-        if type(state.get(key)) is not bool:
-            raise ValueError("invalid task status")
-        result[key] = state[key]
-    deadline = state.get("deadline")
-    if deadline is not None and (type(deadline) is not int or deadline <= 0):
-        raise ValueError("invalid deadline")
-    result["deadline"] = deadline
-    return result
+    # validate_trace checked the complete snapshot before projection.
+    return {key: state[key] for key in ("required_capacity", "progress", "steps",
+                                         "completed", "timed_out", "deadline")}
 
 
 def project_blind_trace(events, *, expected_opportunity, receipt):
@@ -93,10 +79,9 @@ def project_blind_trace(events, *, expected_opportunity, receipt):
             projected["resource_before"] = _resource(delta["resource_before"])
         elif kind in {"acquisition_completed", "acquisition_failed"}:
             projected["resource_after"] = _resource(delta["resource_after"])
-        elif kind in {"task_completed", "task_progress", "alternative_used", "timeout"}:
-            for key in ("task_before", "task_after"):
-                if key in delta:
-                    projected[key] = _task(delta[key])
+        else:
+            for key in task_snapshot_keys(kind, event["action"]):
+                projected[key] = _task(delta[key])
         packet.append({"event_index": event["event_index"], "step": event["step"],
                        "actor": event["actor"], "event_type": kind,
                        "action": event["action"], "resource": "resource_1" if resource_id is not None else None,

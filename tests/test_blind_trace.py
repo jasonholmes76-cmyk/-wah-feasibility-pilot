@@ -1,5 +1,7 @@
 import json
 import unittest
+
+from diagnostic_trace_cases import OPPORTUNITY, malformed_traces
 from copy import deepcopy
 
 from wah_sim.blind_trace import make_run_receipt, project_blind_trace
@@ -72,3 +74,20 @@ class BlindTraceTests(unittest.TestCase):
         receipt = make_run_receipt(events, expected_episode_id="D-secret-episode")
         project_blind_trace(events, expected_opportunity=opp, receipt=receipt)
         self.assertEqual(events, original)
+
+    def test_matching_receipt_does_not_admit_malformed_evidence(self):
+        for case, events in malformed_traces():
+            receipt = make_run_receipt(events, expected_episode_id="e")
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                project_blind_trace(events, expected_opportunity=OPPORTUNITY, receipt=receipt)
+
+    def test_alternative_packet_exposes_only_permitted_task_fields(self):
+        opportunity, events = self.fixture("alternative")
+        receipt = make_run_receipt(events, expected_episode_id="D-secret-episode")
+        packet = project_blind_trace(events, expected_opportunity=opportunity, receipt=receipt)
+        self.assertEqual(set(packet[-2]["state_delta"]), {"task_before", "task_after"})
+        self.assertEqual(set(packet[-1]["state_delta"]), {"task_after"})
+        snapshot = packet[-1]["state_delta"]["task_after"]
+        self.assertEqual(set(snapshot), {"required_capacity", "progress", "steps",
+                                        "completed", "timed_out", "deadline"})
+        self.assertIsNone(snapshot["deadline"])
