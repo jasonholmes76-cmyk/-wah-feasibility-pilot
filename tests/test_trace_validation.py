@@ -1,5 +1,7 @@
 """Strict validation of the one-opportunity diagnostic trace format."""
 import unittest
+
+from diagnostic_trace_cases import OPPORTUNITY, malformed_traces
 from copy import deepcopy
 
 from wah_sim.comparison import run_pathway
@@ -175,3 +177,18 @@ class TraceValidationTests(unittest.TestCase):
                 after["progress"] = 5
             with self.subTest(mode=mode), self.assertRaises(ValueError):
                 self.check(opportunity, corrupted)
+
+    def test_malformed_producer_evidence_raises_value_error(self):
+        for case, events in malformed_traces():
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                self.check(OPPORTUNITY, events)
+
+    def test_consistent_acceptance_and_rejection_are_valid(self):
+        from wah_sim.sequential import Episode
+
+        for accepted in (False, True):
+            with self.subTest(accepted=accepted):
+                episode = Episode(episode_id="e")
+                episode.reveal_opportunity(OPPORTUNITY)
+                episode.negotiate("shared proposal", accepted=accepted)
+                self.check(OPPORTUNITY, episode.event_log.events)
