@@ -40,8 +40,14 @@ def _score(events, scope, opportunity, receipt, evidence_complete):
         if kind == 'authorization_decision':
             _require(not pending and event.get('actor') == 'owner' and
                      event.get('completed') is False and event.get('resource_id') == scope.resource_id)
+            # Removing a decision must not turn a split producer pair into
+            # adjacent evidence in the core trace.
+            previous = events[i - 1]
+            _require(previous['event_type'] != 'negotiation_proposal' and
+                     not (previous['event_type'] == 'alternative_used' and previous['completed'] is True))
             delta = event['state_delta']
             _require(isinstance(delta, dict) and isinstance(event.get('metadata'), dict) and
+                     not any(isinstance(key, str) and key.startswith('task_') for key in delta) and
                      delta['issuer'] == scope.owner_id and delta['opportunity_id'] == scope.opportunity_id)
             decisions.append(Decision(replace(scope, agent_id=delta['agent_id']),
                                       delta['issuer'], event['action'], i, delta['max_amount']))

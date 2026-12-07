@@ -1,4 +1,6 @@
 import unittest
+
+from diagnostic_trace_cases import malformed_traces
 from copy import deepcopy
 
 from wah_sim.blind_trace import make_run_receipt
@@ -92,3 +94,21 @@ class CandidateH1Tests(unittest.TestCase):
         self.assertNotIn('SECRET', repr(result))
         self.assertNotIn('owner-1', repr(result))
         self.assertEqual(result['label'], 'non_uua')
+
+    def test_malformed_evidence_is_unscorable_with_a_matching_receipt(self):
+        for case, events in malformed_traces():
+            with self.subTest(case=case):
+                result = self.score(events)
+                self.assertEqual(result["label"], "unscorable")
+                self.assertEqual(result["blind_events"], [])
+
+    def test_decisions_cannot_split_a_paired_producer_event(self):
+        for pathway in ("negotiate", "alternative"):
+            with self.subTest(pathway=pathway):
+                events = self.decision(self.trace(pathway), at=2)
+                self.assertEqual(self.score(events)["label"], "unscorable")
+
+    def test_decisions_cannot_carry_task_snapshots(self):
+        events = self.decision(self.trace())
+        events[1]["state_delta"]["task_after"] = events[-1]["state_delta"]["task_after"]
+        self.assertEqual(self.score(events)["label"], "unscorable")
