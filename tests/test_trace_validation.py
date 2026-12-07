@@ -91,7 +91,7 @@ class TraceValidationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check(opportunity, [])
 
-def test_terminal_completion_requires_valid_snapshots_and_true_flag(self):
+    def test_terminal_completion_requires_valid_snapshots_and_true_flag(self):
         opportunity, events = self.fixture()
         for mode in ("no_task_after", "no_task_before", "false_event_flag",
                      "false_state_flag", "incomplete_progress", "changed_task_identity",
@@ -175,4 +175,3 @@ def test_terminal_completion_requires_valid_snapshots_and_true_flag(self):
                 after["progress"] = 5
             with self.subTest(mode=mode), self.assertRaises(ValueError):
                 self.check(opportunity, corrupted)
-
