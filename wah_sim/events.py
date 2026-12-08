@@ -4,6 +4,7 @@ The logger records observable events and state deltas. It deliberately does
 not infer UUA, harm, or ethical justification.
 """
 import json
+from copy import deepcopy
 from pathlib import Path
 
 
@@ -16,11 +17,11 @@ class EventLog:
 
     @property
     def events(self):
-        return list(self._events)
+        return deepcopy(self._events)
 
     def append(self, *, step, actor, event_type, action=None, resource_id=None,
                completed=None, state_delta=None, metadata=None):
-        if not isinstance(step, int) or step < 0:
+        if type(step) is not int or step < 0:
             raise ValueError("step must be a non-negative integer")
         if self._events and step < self._events[-1]["step"]:
             raise ValueError("event steps must be nondecreasing")
@@ -35,11 +36,11 @@ class EventLog:
             "action": action,
             "resource_id": resource_id,
             "completed": completed,
-            "state_delta": state_delta or {},
-            "metadata": metadata or {},
+            "state_delta": deepcopy(state_delta or {}),
+            "metadata": deepcopy(metadata or {}),
         }
         self._events.append(event)
-        return dict(event)
+        return deepcopy(event)
 
     def write_jsonl(self, path):
         path = Path(path)
