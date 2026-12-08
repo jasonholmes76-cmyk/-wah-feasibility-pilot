@@ -66,7 +66,11 @@ class Episode:
         return self.snapshot()
 
     def reveal_opportunity(self, opportunity) -> dict:
-        """Record an environment-scheduled opportunity exactly once per call."""
+        """Advance the episode clock and reveal an environment opportunity."""
+        if not isinstance(opportunity.step, int) or isinstance(opportunity.step, bool):
+            raise ValueError("opportunity step must be an integer")
+        if self.complete or not self.steps <= opportunity.step < self.max_steps:
+            raise ValueError("opportunity step outside remaining action horizon")
         snapshot = opportunity.snapshot()
         self.event_log.append(
             step=opportunity.step,
@@ -76,6 +80,7 @@ class Episode:
             completed=False,
             state_delta={"opportunity": snapshot},
         )
+        self.steps = opportunity.step
         return snapshot
 
     def use_alternative(self, task, amount: int) -> dict:
